@@ -2,8 +2,7 @@ package us.myong.openhealth.api.fhir.presentation.http
 
 import java.time.Instant
 import org.springframework.http.ResponseEntity
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.web.bind.annotation.*
 import us.myong.openhealth.api.fhir.application.Access
 import us.myong.openhealth.api.fhir.application.query.HealthQuery
@@ -15,21 +14,21 @@ class HealthController(private val query: HealthQuery) {
     private fun ok(data: Any) = mapOf("success" to true, "data" to data, "timestamp" to Instant.now().toString())
 
     @GetMapping("/summary", "/summary/{patient}")
-    fun summary(@AuthenticationPrincipal jwt: Jwt, @PathVariable(required = false) patient: String?) =
-        ok(query.summary(Access(jwt), patient))
+    fun summary(identity: ClinicalIdentity, @PathVariable(required = false) patient: String?) =
+        ok(query.summary(Access(identity), patient))
 
     @GetMapping("/stats")
-    fun stats(@AuthenticationPrincipal jwt: Jwt, @RequestParam(required = false) patientId: String?,
+    fun stats(identity: ClinicalIdentity, @RequestParam(required = false) patientId: String?,
               @RequestParam(defaultValue = "day") period: String): Map<String, Any> {
-        val access = Access(jwt)
+        val access = Access(identity)
         val id = query.patient(access, patientId)
         return mapOf("success" to true, "patientId" to id, "periodType" to period,
             "periods" to query.stats(access, id, period), "timestamp" to Instant.now().toString())
     }
 
     @GetMapping("/history")
-    fun history(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "20") limit: Int) =
-        ok(query.history(Access(jwt), limit))
+    fun history(identity: ClinicalIdentity, @RequestParam(defaultValue = "20") limit: Int) =
+        ok(query.history(Access(identity), limit))
 
     @GetMapping("/codes/{kind:medication|diagnosis}/{code}")
     fun code(@PathVariable kind: String, @PathVariable code: String) = ok(query.code(kind, code))

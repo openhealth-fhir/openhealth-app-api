@@ -1,11 +1,10 @@
 package us.myong.openhealth.api.kernel.application
 
 import io.grpc.Status
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -24,14 +23,12 @@ import us.myong.openhealth.domain.port.AggregateTransaction
 
 @Service
 class Clinic(private val journal: Journal, private val transaction: AggregateTransaction,
-             manager: PlatformTransactionManager,
+             manager: PlatformTransactionManager, private val cursors: CursorCache,
              @Value("\${clinic.zone:Asia/Seoul}") private val zone: ZoneId) {
     private val readOnly = TransactionTemplate(manager).apply { isReadOnly = true }
 
-    fun call(service: String, method: String, jwt: Jwt, bytes: ByteArray): ByteArray {
-        if (jwt.subject.isNullOrBlank() || jwt.expiresAt?.isAfter(Instant.now()) != true)
-            throw Status.UNAUTHENTICATED.asRuntimeException()
-        val user = Caller(jwt)
+    fun call(service: String, method: String, identity: ClinicalIdentity, bytes: ByteArray): ByteArray {
+        val user = Caller(identity, cursors)
         val key = "$service/$method"
         val today = LocalDate.now(zone).toString()
         fun read(operation: () -> ByteArray) = checkNotNull(readOnly.execute { operation() })

@@ -4,15 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.UUID
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import us.myong.openhealth.core.kernel.infrastructure.repository.Entry
 import us.myong.openhealth.core.measurements.domain.*
 
 class Missing(val detail: String) : RuntimeException()
 
-class Member(jwt: Jwt, key: String) {
-    val actor = jwt.subject?.takeIf(String::isNotBlank) ?: throw Missing("Member not found")
-    val patient = ((jwt.claims["measurement_members"] as? Map<*, *>)?.get(key) as? String)
+class Member(identity: ClinicalIdentity, key: String) {
+    val actor = identity.subject
+    val patient = ((identity.claims["measurement_members"] as? Map<*, *>)?.get(key) as? String)
         ?.takeIf { it.matches(Regex("[A-Za-z0-9.-]{1,64}")) } ?: throw Missing("Member not found")
     val stream = "measurements:$patient"
 }

@@ -5,31 +5,39 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":openhealth-api-ai"))
+    implementation(project(":openhealth-adapter-ai"))
+    implementation(project(":openhealth-infrastructure-cache"))
+
     implementation(project(":openhealth-contracts"))
     implementation(project(":openhealth-core"))
     implementation(project(":openhealth-api-fhir"))
     implementation(project(":openhealth-api-dicom"))
     implementation(project(":openhealth-api-measurements"))
     implementation(project(":openhealth-core-infrastructure-jdbc"))
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.16"))
+    implementation(platform(libs.bootPlatform))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+    implementation(project(":openhealth-infrastructure"))
+    implementation(project(":openhealth-infrastructure-jpa"))
+    implementation(project(":openhealth-infrastructure-s3"))
+    implementation(project(":openhealth-spring-security"))
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("com.github.f4b6a3:ulid-creator:5.2.4")
+    implementation(libs.ulid)
     implementation("io.grpc:grpc-netty-shaded")
-    implementation("com.google.protobuf:protobuf-java-util:4.33.5")
+    implementation(libs.protobufUtil)
     runtimeOnly("org.postgresql:postgresql")
+    testImplementation("org.springframework.security:spring-security-oauth2-jose")
     testImplementation("com.h2database:h2")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("io.kotest:kotest-runner-junit5:5.9.1")
+    testImplementation(libs.kotest)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 val emr = file("../../openhealth/openhealth-app-emr")
 kotlin.sourceSets.main {
     kotlin.srcDir(emr.resolve("src/main/kotlin"))
-    kotlin.exclude("us/myong/openhealth/emr/infrastructure/EventStore.kt")
+    kotlin.exclude("us/myong/openhealth/emr/infrastructure/**", "us/myong/openhealth/emr/presentation/EmrSecurity.kt")
 }
 sourceSets.main { resources.srcDir(emr.resolve("src/main/resources")) }
 sourceSets.test {

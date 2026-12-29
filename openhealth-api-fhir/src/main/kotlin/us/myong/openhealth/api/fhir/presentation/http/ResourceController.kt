@@ -8,8 +8,7 @@ import org.hl7.fhir.r4.model.CapabilityStatement
 import org.hl7.fhir.r4.model.Enumerations
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.*
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.web.bind.annotation.*
 import us.myong.openhealth.api.fhir.application.*
 import us.myong.openhealth.api.fhir.application.command.ResourceCommand
@@ -62,42 +61,42 @@ class ResourceController(private val query: ResourceQuery, private val command: 
     }
 
     @GetMapping("/{type}")
-    fun search(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, request: HttpServletRequest): ResponseEntity<ByteArray> {
+    fun search(identity: ClinicalIdentity, @PathVariable type: String, request: HttpServletRequest): ResponseEntity<ByteArray> {
         val params = request.parameterMap.mapValues { require(it.value.size == 1); it.value.single() }
-        return responses.respond(query.search(Access(jwt), Types.resolve(type), params), format(request))
+        return responses.respond(query.search(Access(identity), Types.resolve(type), params), format(request))
     }
 
     @GetMapping("/{type}/{id}", "/{type}/{id}/_history/{version}")
-    fun read(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, @PathVariable id: String,
+    fun read(identity: ClinicalIdentity, @PathVariable type: String, @PathVariable id: String,
              @PathVariable(required = false) version: String?, request: HttpServletRequest): ResponseEntity<ByteArray> =
-        responses.respond(query.read(Access(jwt), Types.resolve(type), id, version), format(request))
+        responses.respond(query.read(Access(identity), Types.resolve(type), id, version), format(request))
 
     @PostMapping("/{type}")
-    fun create(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, @RequestBody body: ObjectNode,
+    fun create(identity: ClinicalIdentity, @PathVariable type: String, @RequestBody body: ObjectNode,
                request: HttpServletRequest): ResponseEntity<ByteArray> {
         val representation = format(request)
-        val data = command.save(Access(jwt), Types.resolve(type), null, body)
+        val data = command.save(Access(identity), Types.resolve(type), null, body)
         return responses.respond(records.parse(data), representation, HttpStatus.CREATED)
     }
 
     @PutMapping("/{type}/{id}")
-    fun update(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, @PathVariable id: String,
+    fun update(identity: ClinicalIdentity, @PathVariable type: String, @PathVariable id: String,
                @RequestBody body: ObjectNode, request: HttpServletRequest): ResponseEntity<ByteArray> {
         val representation = format(request)
-        val data = command.save(Access(jwt), Types.resolve(type), id, body, request.getHeader("If-Match"))
+        val data = command.save(Access(identity), Types.resolve(type), id, body, request.getHeader("If-Match"))
         return responses.respond(records.parse(data), representation)
     }
 
     @DeleteMapping("/{type}/{id}")
-    fun delete(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, @PathVariable id: String,
+    fun delete(identity: ClinicalIdentity, @PathVariable type: String, @PathVariable id: String,
                request: HttpServletRequest): ResponseEntity<Void> {
-        command.save(Access(jwt), Types.resolve(type), id, null, request.getHeader("If-Match"))
+        command.save(Access(identity), Types.resolve(type), id, null, request.getHeader("If-Match"))
         return ResponseEntity.noContent().build()
     }
 
     @PostMapping("", "/")
-    fun transaction(@AuthenticationPrincipal jwt: Jwt, @RequestBody body: ObjectNode) =
-        ResponseEntity.ok().header("Content-Type", "application/fhir+json").body(command.bundle(Access(jwt), body))
+    fun transaction(identity: ClinicalIdentity, @RequestBody body: ObjectNode) =
+        ResponseEntity.ok().header("Content-Type", "application/fhir+json").body(command.bundle(Access(identity), body))
 
     @ExceptionHandler(Exception::class)
     fun outcome(error: Exception): ResponseEntity<ByteArray> = when (error) {

@@ -1,6 +1,12 @@
 package us.myong.openhealth.emr
 
 import com.google.protobuf.ByteString
+import us.myong.openhealth.domain.model.PatientId
+import us.myong.openhealth.domain.model.AIAnalysisJob
+import us.myong.openhealth.domain.model.AIModel
+import us.myong.openhealth.domain.model.Code
+import us.myong.openhealth.domain.model.AIInputReference
+import us.myong.openhealth.domain.model.Namespace
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -20,14 +26,17 @@ import us.myong.openhealth.api.fhir.application.command.LegacyFeeds
 
 @SpringBootTest(classes = [OpenHealthApplication::class, ClinicWebTest.Auth::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = [
-        "emr.grpc-port=0", "emr.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "openhealth.analysis.history-enabled=true", "emr.grpc-port=0", "emr.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "spring.datasource.url=jdbc:h2:mem:clinic;MODE=PostgreSQL",
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.invalid",
         "spring.security.oauth2.resourceserver.jwt.audiences=emr"
     ])
-@Sql(scripts = ["/schema.sql","/desk.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+@Sql(scripts = ["/schema.sql","/desk.sql","/openhealth-jdbc.sql","/openhealth-ai.sql"], executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class ClinicWebTest {
     companion object {
+        @JvmField @org.junit.jupiter.api.io.TempDir
+        var folder: java.nio.file.Path? = null
+
         private val archive = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/archive/studies") { exchange ->
                 exchange.use {
@@ -48,6 +57,9 @@ class ClinicWebTest {
 
         @JvmStatic @org.springframework.test.context.DynamicPropertySource
         fun configure(registry: org.springframework.test.context.DynamicPropertyRegistry) {
+            registry.add("openhealth.storage.mode") { "file" }
+            registry.add("openhealth.storage.directory") { requireNotNull(folder).toString() }
+            registry.add("openhealth.storage.threshold") { "1" }
             registry.add("openhealth.pacs.url") { "http://127.0.0.1:${archive.address.port}/archive" }
         }
 
@@ -63,8 +75,10 @@ class ClinicWebTest {
                 .claim("emr_self_patient", "p1").claim("emr_facilities", listOf("f"))
                 .claim("emr_assignees", listOf("staff")).claim("emr_departments", listOf("d"))
                 .claim("fhir_patients", if (token == "limited") listOf("p1") else listOf("p1", "p2"))
+                .claim("ai_patients", listOf("p1"))
                 .claim("measurement_members", mapOf("family" to "p1", "other" to "p2"))
                 .claim("scope", when (token) {
+                    "audit" -> "ai.read"
                     "r4" -> "fhir.read fhir.write fhir.directory.write measurements.read measurements.write"
                     "registrar" -> "fhir.read fhir.write fhir.register"
                     "limited" -> "fhir.read"
@@ -80,7 +94,37 @@ class ClinicWebTest {
 
     @Autowired lateinit var legacy: LegacyFeeds
 
+    @Autowired lateinit var manager: org.springframework.transaction.PlatformTransactionManager
+    @Autowired lateinit var projection: us.myong.openhealth.emr.infrastructure.EventProjection
+    @Autowired lateinit var payloads: us.myong.openhealth.emr.infrastructure.EventPayload
+
+    @Test fun storageRollbackAndReplay() {
+        val target = requireNotNull(folder).toFile()
+        val before = target.listFiles()!!.toSet()
+        val tx = org.springframework.transaction.support.TransactionTemplate(manager)
+        val bytes = "fixture-clinical-data".toByteArray()
+        tx.executeWithoutResult { status ->
+            val encrypted = payloads.encode("example", 1, bytes)
+            val file = (target.listFiles()!!.toSet() - before).single()
+            assertFalse(file.readBytes().decodeToString().contains(bytes.decodeToString()))
+            assertArrayEquals(bytes, payloads.decode("example", 1, encrypted))
+            file.writeBytes(ByteArray(file.length().toInt()))
+            assertThrows(IllegalStateException::class.java) { payloads.decode("example", 1, encrypted) }
+            status.setRollbackOnly()
+        }
+        assertEquals(before, target.listFiles()!!.toSet())
+        val inline = us.myong.openhealth.emr.infrastructure.EventPayload("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+        assertArrayEquals(bytes, payloads.decode("example", 2, inline.encode("example", 2, bytes)))
+    }
+
+    @Autowired lateinit var jobs: us.myong.openhealth.domain.port.AIAnalysisRepository
+
     @Test fun webClient() {
+        val owner = PatientId("p1")
+        jobs.insert(AIAnalysisJob(patientId = owner, analysisType = Code("synthetic"),
+            model = AIModel(Code("test"), "offline"), input = AIInputReference(owner, Namespace("urn:test"), Code("fixture")),
+            createdAt = Instant.EPOCH))
+        assertTrue(projection.javaClass.name.contains("JpaEventProjection"))
         legacy.collection("p1", "fixture", Instant.now(), null, "started", 0, null, emptyMap())
         legacy.terminology("diagnosis", "XYZ", Instant.now().plusSeconds(120), mapOf("nameKor" to "fixture"))
         legacy.terminology("medication", "XYZ", Instant.now().plusSeconds(120), mapOf("name" to "fixture"))

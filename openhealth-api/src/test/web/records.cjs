@@ -218,6 +218,14 @@ module.exports = async (vite, base) => {
     assert.ok([403, 404].includes(res.status), "registration grants must expire");
   }
 
+  const jobs = await get("/api/ai/p1/jobs", 200, "audit");
+  assert.equal(jobs.total, 1);
+  assert.equal(jobs.items[0].status, "PENDING");
+  assert.deepEqual(Object.keys(jobs.items[0]).sort(), ["id", "status", "version"]);
+  assert.equal((await get("/api/ai/p1/reports", 200, "audit")).total, 0);
+  await get("/api/ai/p2/jobs", 403, "audit");
+  await get("/api/ai/p1/jobs", 403);
+  await get("/api/ai/p1/jobs?size=101", 400, "audit");
   const studies = base + "/dicom-web/studies";
   const headers = { Authorization: "Bearer staff" };
   assert.equal((await fetch(studies, {headers: {Authorization: "Bearer self"}})).status, 403);

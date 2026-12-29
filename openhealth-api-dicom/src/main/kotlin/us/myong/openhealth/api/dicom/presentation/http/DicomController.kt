@@ -7,8 +7,6 @@ import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DataBufferUtils
 import org.springframework.core.io.buffer.DefaultDataBufferFactory
 import org.springframework.http.MediaType
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import reactor.core.publisher.Flux
@@ -20,16 +18,16 @@ import us.myong.openhealth.api.dicom.application.Pacs
 class DicomController(private val pacs: Pacs) {
     @GetMapping("", "/{study}/series", "/{study}/series/{series}/instances",
         "/{study}/series/{series}/instances/{instance}")
-    fun read(@AuthenticationPrincipal jwt: Jwt, response: HttpServletResponse,
+    fun read(@RequestHeader("Authorization") authorization: String, response: HttpServletResponse,
              @PathVariable(required = false) study: String?, @PathVariable(required = false) series: String?,
              @PathVariable(required = false) instance: String?, @RequestParam("StudyInstanceUID", required = false) filter: String?,
              @RequestParam(required = false) limit: Int?) {
         val ids = listOfNotNull(study, series, instance)
-        relay(response, if (instance == null) 8 else 129) { pacs.request(jwt.tokenValue, ids, filter, limit, null, null) }
+        relay(response, if (instance == null) 8 else 129) { pacs.request(authorization.substringAfter(' '), ids, filter, limit, null, null) }
     }
 
     @PostMapping(consumes = ["multipart/related"])
-    fun store(@AuthenticationPrincipal jwt: Jwt, request: HttpServletRequest, response: HttpServletResponse) {
+    fun store(@RequestHeader("Authorization") authorization: String, request: HttpServletRequest, response: HttpServletResponse) {
         val mime = MediaType.parseMediaType(request.contentType)
         if (mime.parameters["boundary"].isNullOrBlank() || mime.parameters["type"]?.trim('"') != "application/dicom") {
             response.status = 400
@@ -41,7 +39,7 @@ class DicomController(private val pacs: Pacs) {
         }
         val data = DataBufferUtils.readInputStream({ request.inputStream }, DefaultDataBufferFactory.sharedInstance, 65536)
             .subscribeOn(Schedulers.boundedElastic())
-        relay(response, 8) { pacs.request(jwt.tokenValue, emptyList(), null, null, mime, data) }
+        relay(response, 8) { pacs.request(authorization.substringAfter(' '), emptyList(), null, null, mime, data) }
     }
 
     private fun relay(response: HttpServletResponse, maxMiB: Int,

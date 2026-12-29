@@ -5,11 +5,7 @@ import io.grpc.Status
 import java.util.UUID
 import us.myong.openhealth.clinic.v1.*
 
-// Cursors hold only a digest, never chart content. Invalidate on projection or grant changes.
-private data class Cursor(val snapshot: String, val digest: String, val number: Int, val expires: Long)
-private val cursors = object : LinkedHashMap<String, Cursor>() {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cursor>) = size > 10000
-}
+import us.myong.openhealth.core.kernel.infrastructure.repository.PageCursor
 
 fun <T: Message> Caller.page(q: ChartPageRequest, filter: Message, rows: List<T>,
                             context: String = ""): Pair<List<T>, ChartPageInfo> {
@@ -30,16 +26,16 @@ fun <T: Message> Caller.page(q: ChartPageRequest, filter: Message, rows: List<T>
     val now = System.currentTimeMillis()
     val cursor = if (q.token.isEmpty()) {
         require(q.snapshotId.isEmpty())
-        Cursor(UUID.randomUUID().toString(), digest, 1, now + 300000)
-    } else synchronized(cursors) { cursors[q.token] }?.takeIf {
-        it.expires > now && it.digest == digest && it.snapshot == q.snapshotId
+        PageCursor(UUID.randomUUID().toString(), digest, 1, now + 300000)
+    } else cursors.get("clinic:${q.token}")?.takeIf {
+        it.position.toLong() <= (rows.size.toLong() + limit - 1) / limit && it.expires > now && it.digest == digest && it.snapshot == q.snapshotId
     } ?: throw Status.ABORTED.asRuntimeException()
     fun link(n: Int) = UUID.randomUUID().toString().also {
-        synchronized(cursors) { cursors[it] = cursor.copy(number = n) }
+        cursors.put("clinic:$it", cursor.copy(position = n))
     }
-    val offset = (cursor.number - 1) * limit
-    val info = ChartPageInfo.newBuilder().setNumber(cursor.number).setSnapshotId(cursor.snapshot)
-    if (offset > 0) info.previousToken = link(cursor.number - 1)
-    if (offset + limit < rows.size) info.nextToken = link(cursor.number + 1)
+    val offset = (cursor.position - 1) * limit
+    val info = ChartPageInfo.newBuilder().setNumber(cursor.position).setSnapshotId(cursor.snapshot)
+    if (offset > 0) info.previousToken = link(cursor.position - 1)
+    if (offset + limit < rows.size) info.nextToken = link(cursor.position + 1)
     return rows.subList(offset, minOf(offset + limit, rows.size)) to info.build()
 }

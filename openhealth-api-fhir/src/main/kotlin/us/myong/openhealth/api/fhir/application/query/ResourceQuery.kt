@@ -3,7 +3,8 @@ package us.myong.openhealth.api.fhir.application.query
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import java.security.MessageDigest
-import java.time.Instant
+import us.myong.openhealth.core.kernel.infrastructure.repository.CursorCache
+import us.myong.openhealth.core.kernel.infrastructure.repository.PageCursor
 import java.util.UUID
 import org.hl7.fhir.r4.model.Bundle
 import org.hl7.fhir.r4.model.Resource
@@ -36,15 +37,9 @@ private fun name(row: JsonNode): String {
         n.path("given").joinToString(" ") { it.asText() }).joinToString(" ") }
 }
 
-private data class Cursor(val fingerprint: String, val offset: Int, val expiry: Instant)
-
 @Service
 @Transactional(readOnly = true)
-class ResourceQuery(private val records: Records) {
-    private val pages = object : LinkedHashMap<String, Cursor>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cursor>) = size > 10000
-    }
-
+class ResourceQuery(private val records: Records, private val pages: CursorCache) {
     fun read(access: Access, type: String, id: String, revision: String?): Resource {
         require(ResourceRevision.logicalId.matches(id))
         val record = records.history(type).lastOrNull { it.state.id == id &&
@@ -105,8 +100,8 @@ class ResourceQuery(private val records: Records) {
             rows.map { listOf(it["id"].asText(), it.at("/meta/versionId").asText()) }))
         val fingerprint = java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(binding))
         val offset = p["_cursor"]?.let { token ->
-            synchronized(pages) { pages[token] }?.takeIf { it.fingerprint == fingerprint && it.expiry.isAfter(Instant.now()) }
-                ?.offset ?: throw FhirRequestException(FhirProblem.INVALID)
+            pages.get("fhir:$token")?.takeIf { it.digest == fingerprint && it.position <= rows.size }
+                ?.position ?: throw FhirRequestException(FhirProblem.INVALID)
         } ?: p["offset"]?.toInt() ?: Math.multiplyExact(((p["page"] ?: "1").toInt() - 1), limit)
         require(offset >= 0)
         fun link(q: Map<String,String>) = "/api/fhir/$type" + if (q.isEmpty()) "" else
@@ -116,7 +111,7 @@ class ResourceQuery(private val records: Records) {
         val selected = rows.drop(offset).take(limit)
         if (limit > 0 && offset + selected.size < rows.size) {
             val token = UUID.randomUUID().toString()
-            synchronized(pages) { pages[token] = Cursor(fingerprint, offset + selected.size, Instant.now().plusSeconds(300)) }
+            pages.put("fhir:$token", PageCursor("", fingerprint, offset + selected.size, System.currentTimeMillis() + 300000))
             result.addLink().setRelation("next").url = link(stable + ("_cursor" to token))
         }
         selected.forEach {

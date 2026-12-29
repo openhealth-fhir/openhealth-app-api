@@ -5,6 +5,7 @@ Keep these sibling repositories beside this checkout.
 
 - `openhealth/openhealth-app-emr` supplies the JSON gateway, native ClinicalRecords server, encrypted event store and database scripts.
 - `openhealth-domain` supplies measurement rules and the aggregate transaction port. `openhealth-infrastructure-jdbc` provides the Spring transaction adapter. Gradle composite builds compile both from source.
+- `openhealth-infrastructure-ai` supplies analysis repository implementations. Model auto-configuration is excluded.
 - `openhealth-infrastructure-fhir-api` supplies the R4 parser and HTTP response adapter.
 - `openhealth-web` supplies the generated TypeScript client, response validators and development proxy used by the integration test.
 - `openhealth-grpc/proto` owns both v1 schemas. The contracts module generates JVM types directly from this checkout.
@@ -38,6 +39,7 @@ JWTs require issuer, audience, subject and expiry. Issue only authorized combina
 | Desk | emr.desk.read, emr_patients and emr_payers. Changes also require emr.desk.write |
 | FHIR | fhir.read or fhir.write, with an array of fhir_patients logical IDs. Creating a server-assigned patient requires fhir.register. Directory changes require fhir.directory.write |
 | Custom measurements | measurements.read or measurements.write with a measurement_members object mapping member IDs to authorized patient IDs |
+| AI history | ai.read and an explicit ai_patients array. Only available when history is enabled |
 | DICOMweb | emr.pacs.read for QIDO and WADO, emr.pacs.write for STOW. The archive must independently authorize each request |
 
 ## Clinical HTTP modules
@@ -48,9 +50,42 @@ JWTs require issuer, audience, subject and expiry. Issue only authorized combina
 
 The web dev proxy defaults to the API for these routes. FHIR_PROXY and DICOMWEB_PROXY can select separate trusted gateways. Set VITE_FHIR_READ_SCOPE, VITE_DICOM_READ_SCOPE and VITE_DICOM_WRITE_SCOPE to the grants above when using browser bearer authentication. The macOS FHIR base URL is `http://127.0.0.1:8087/api/fhir`. With both macOS checkouts present, run `OPENHEALTH_SWIFT_PROBES=1 ./gradlew check bootJar` on macOS to exercise both FHIRKit implementations alongside the web client and synthetic loopback PACS.
 
+## Infrastructure and configuration
+
+The server version catalog is distributed with the rules repository. The Spring Security module owns HTTP and native gRPC authentication. Application services receive ClinicalIdentity without the token. JPA projects the existing emr_chart view. JDBC writes use the same transaction manager. Keep DDL generation disabled for every deployment profile.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| openhealth.storage.mode | inline | inline, file or s3 |
+| openhealth.storage.threshold | 1048576 | Serialized event size in bytes that triggers external storage |
+| openhealth.storage.directory | unset | Absolute, private directory for file mode |
+| openhealth.storage.s3.endpoint | unset | S3-compatible endpoint, otherwise SDK region endpoint |
+| openhealth.storage.s3.region | required for s3 | Signing region |
+| openhealth.storage.s3.bucket | required for s3 | Existing private bucket |
+| openhealth.storage.s3.prefix | events | Dedicated prefix of slash-separated letters, digits, underscores or hyphens |
+| openhealth.storage.s3.path-style | true | Set false for virtual-host addressing |
+| openhealth.cache.redis-url | unset | Optional Redis L2, use rediss outside loopback |
+| openhealth.analysis.history-enabled | false | Read existing job and report statuses |
+
+Example for a local S3-compatible service with an existing bucket and credentials supplied separately through the AWS SDK credential provider chain.
+
+```properties
+openhealth.storage.mode=s3
+openhealth.storage.s3.endpoint=http://127.0.0.1:9000
+openhealth.storage.s3.region=us-east-1
+openhealth.storage.s3.bucket=openhealth-local
+openhealth.storage.s3.path-style=true
+```
+
+Use HTTPS outside loopback and grant only GetObject, PutObject and DeleteObject within the dedicated prefix. The service must support signed requests and conditional PUT with If-None-Match. No bucket is created. The file and S3 adapters receive only ciphertext under random ULIDs. Existing inline ciphertext remains readable. The encrypted database reference binds each object to its stream, revision, length and digest. The object is written before the database row. A confirmed rollback triggers best-effort removal. A process crash, ambiguous commit or failed deletion can leave an unreferenced object. Reconcile against verified database references before cleanup. Do not expire objects independently. Preserve the key, storage location and prefix with the database. Changing providers requires copying referenced objects and verifying replay. The standalone EMR supports inline events only.
+
+Caffeine stores up to 10,000 opaque cursor records. Optional Redis shares cursor metadata across instances. Use a private deployment per environment. A Redis outage leaves local paging available. Clients may need to restart a page sequence after a cache miss. No chart contents or tokens from the identity provider are cached.
+
+With the shared JDBC and AI schemas provisioned by the database owner, enable history to read `GET /api/ai/{patient}/jobs` and `GET /api/ai/{patient}/reports`. Both accept page starting at 1 and size from 1 through 100. The response contains page, total and items with id, version and status. The API does not dispatch jobs or return model inputs or answers.
+
 ## Data flow and limits
 
-The MVC adapter validates framing and JWTs. Application handlers coordinate commands and queries. BodyLedger and ReportLedger enforce revision and publication rules. EncryptedJournal appends events under reserved stream IDs with optimistic concurrency and replays the emr_chart view. After ABORTED refresh the chart. Reuse a request ID only for an identical retry. Paging cursors expire after five minutes and are process-local. A projection change can require a fresh first page.
+The MVC adapter validates framing and JWTs. Application handlers coordinate commands and queries. BodyLedger and ReportLedger enforce revision and publication rules. EncryptedJournal appends events under reserved stream IDs with optimistic concurrency and replays the emr_chart view. After ABORTED refresh the chart. Reuse a request ID only for an identical retry. Paging cursors expire after five minutes. By default they are process-local. A projection change can require a fresh first page.
 
 ClinicalFeeds is an in-process adapter boundary for authorized study metadata, previews, screening results, eligible visits, facility queues, appointments, expiring subject-bound offers, released messages and visibility snapshots. No live source adapters are configured. Personal views require explicit release snapshots. Slots require distinct IDs for new availability. Confirmation requests only record intent. Notifications record prior contact without sending anything. The single clinic time zone defaults to Asia/Seoul via clinic.zone.
 

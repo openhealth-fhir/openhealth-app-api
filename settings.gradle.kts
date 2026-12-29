@@ -6,3 +6,8 @@ include("openhealth-api", "openhealth-core", "openhealth-core-infrastructure-jdb
 includeBuild("../openhealth-infrastructure-fhir-api")
 include("openhealth-api-fhir", "openhealth-api-measurements")
 include("openhealth-api-dicom")
+include("openhealth-infrastructure", "openhealth-infrastructure-jpa", "openhealth-infrastructure-s3", "openhealth-spring-security")
+includeBuild("../openhealth-infrastructure-ai") {
+    name = "shared-analysis"
+}
+include("openhealth-api-ai", "openhealth-adapter-ai", "openhealth-infrastructure-cache")

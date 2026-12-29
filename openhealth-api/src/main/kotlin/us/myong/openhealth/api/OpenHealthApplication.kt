@@ -3,7 +3,11 @@ package us.myong.openhealth.api
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 
-@SpringBootApplication(scanBasePackages = ["us.myong.openhealth.api", "us.myong.openhealth.core", "us.myong.openhealth.emr"])
+@SpringBootApplication(excludeName = ["us.myong.openhealth.infrastructure.AnalysisAutoConfiguration"],
+    scanBasePackages = ["us.myong.openhealth.api", "us.myong.openhealth.core", "us.myong.openhealth.emr",
+    "us.myong.openhealth.infrastructure.security", "us.myong.openhealth.infrastructure.storage",
+    "us.myong.openhealth.infrastructure.jpa", "us.myong.openhealth.infrastructure.cache",
+    "us.myong.openhealth.infrastructure.ai"])
 class OpenHealthApplication
 
 fun main(args: Array<String>) {

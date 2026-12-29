@@ -5,8 +5,7 @@ import com.fasterxml.jackson.databind.node.NullNode
 import java.time.format.DateTimeParseException
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.ResponseEntity
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.web.bind.annotation.*
 import us.myong.openhealth.api.measurements.application.*
 import us.myong.openhealth.api.measurements.application.command.MeasurementCommand
@@ -18,29 +17,29 @@ class MeasurementsController(private val query: MeasurementQuery, private val co
     private fun ok(data: Any) = mapOf("success" to true, "data" to data)
 
     @GetMapping("/types/{memberId}")
-    fun types(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String) = ok(query.types(Member(jwt, memberId)))
+    fun types(identity: ClinicalIdentity, @PathVariable memberId: String) = ok(query.types(Member(identity, memberId)))
 
     @PostMapping("/types/{memberId}")
-    fun create(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String, @RequestBody body: JsonNode) =
-        ok(command.execute(Member(jwt, memberId), "Defined", "", body))
+    fun create(identity: ClinicalIdentity, @PathVariable memberId: String, @RequestBody body: JsonNode) =
+        ok(command.execute(Member(identity, memberId), "Defined", "", body))
 
     @PutMapping("/types/{memberId}/{typeId}")
-    fun edit(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String, @PathVariable typeId: String,
-             @RequestBody body: JsonNode) = ok(command.execute(Member(jwt, memberId), "Edited", typeId, body))
+    fun edit(identity: ClinicalIdentity, @PathVariable memberId: String, @PathVariable typeId: String,
+             @RequestBody body: JsonNode) = ok(command.execute(Member(identity, memberId), "Edited", typeId, body))
 
     @DeleteMapping("/types/{memberId}/{typeId}")
-    fun remove(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String, @PathVariable typeId: String): Map<String, Any> {
-        command.execute(Member(jwt, memberId), "Removed", typeId, NullNode.instance)
+    fun remove(identity: ClinicalIdentity, @PathVariable memberId: String, @PathVariable typeId: String): Map<String, Any> {
+        command.execute(Member(identity, memberId), "Removed", typeId, NullNode.instance)
         return mapOf("success" to true, "message" to "Deleted")
     }
 
     @PostMapping("/{memberId}/{typeId}")
-    fun record(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String, @PathVariable typeId: String,
-               @RequestBody body: JsonNode) = ok(command.execute(Member(jwt, memberId), "Measured", typeId, body))
+    fun record(identity: ClinicalIdentity, @PathVariable memberId: String, @PathVariable typeId: String,
+               @RequestBody body: JsonNode) = ok(command.execute(Member(identity, memberId), "Measured", typeId, body))
 
     @GetMapping("/{memberId}/{typeId}")
-    fun list(@AuthenticationPrincipal jwt: Jwt, @PathVariable memberId: String, @PathVariable typeId: String,
-             @RequestParam(defaultValue = "100") limit: Int) = ok(query.measurements(Member(jwt, memberId), typeId, limit))
+    fun list(identity: ClinicalIdentity, @PathVariable memberId: String, @PathVariable typeId: String,
+             @RequestParam(defaultValue = "100") limit: Int) = ok(query.measurements(Member(identity, memberId), typeId, limit))
 
     @ExceptionHandler(Missing::class, IllegalArgumentException::class, DateTimeParseException::class, DuplicateKeyException::class)
     fun failure(e: Exception): ResponseEntity<Map<String, Any>> {

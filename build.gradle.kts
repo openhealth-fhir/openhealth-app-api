@@ -1,16 +1,20 @@
 plugins {
     base
-    kotlin("jvm") version "2.5.0" apply false
-    kotlin("plugin.spring") version "2.5.0" apply false
-    id("org.springframework.boot") version "3.5.16" apply false
-    id("com.google.protobuf") version "0.9.5" apply false
+    alias(libs.plugins.kotlinJvm) apply false
+    alias(libs.plugins.kotlinSpring) apply false
+    alias(libs.plugins.springBoot) apply false
+    alias(libs.plugins.protobuf) apply false
 }
 
+val serverJdk = libs.versions.jdk.get().toInt()
+val serverVersion = libs.versions.openhealth.get()
+
 subprojects {
+    version = serverVersion
     group = "us.myong.openhealth"
     repositories { mavenCentral() }
     plugins.withId("java") {
-        extensions.configure<JavaPluginExtension> { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
+        extensions.configure<JavaPluginExtension> { toolchain.languageVersion.set(JavaLanguageVersion.of(serverJdk)) }
     }
     tasks.withType<Test>().configureEach { useJUnitPlatform() }
 }

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.hl7.fhir.r4.model.Resource
-import org.springframework.security.oauth2.jwt.Jwt
+import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.stereotype.Component
 import us.myong.openhealth.core.fhir.domain.ResourceRevision
 import us.myong.openhealth.core.kernel.infrastructure.repository.Journal
@@ -41,22 +41,17 @@ object Types {
     }
 }
 
-class Access private constructor(private val jwt: Jwt, registered: Set<String>) {
-    constructor(jwt: Jwt) : this(jwt, emptySet())
+class Access private constructor(private val identity: ClinicalIdentity, registered: Set<String>) {
+    constructor(identity: ClinicalIdentity) : this(identity, emptySet())
 
     fun forRegistration(generated: Set<String>): Access {
         if (generated.isEmpty()) return this
         register()
-        return Access(jwt, generated)
+        return Access(identity, generated)
     }
-    val actor = jwt.subject?.takeIf { it.isNotBlank() && jwt.expiresAt != null }
-        ?: throw FhirRequestException(FhirProblem.FORBIDDEN)
-    val patients = (jwt.claims["fhir_patients"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty() + registered
-    private val scopes = when (val raw = jwt.claims["scope"] ?: jwt.claims["scp"]) {
-        is String -> raw.split(' ')
-        is List<*> -> raw.filterIsInstance<String>()
-        else -> emptyList()
-    }
+    val actor = identity.subject
+    val patients = (identity.claims["fhir_patients"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty() + registered
+    private val scopes = identity.scopes
     fun visible(owner: String?) = owner == null || owner in patients
     fun authorize(owner: String?, writing: Boolean = false) {
         if (!visible(owner) || writing && owner == null && "fhir.directory.write" !in scopes)

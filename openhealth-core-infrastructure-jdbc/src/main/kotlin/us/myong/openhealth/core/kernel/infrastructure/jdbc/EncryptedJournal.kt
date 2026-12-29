@@ -9,7 +9,8 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.PlatformTransactionManager
 import us.myong.openhealth.core.kernel.infrastructure.repository.Entry
 import us.myong.openhealth.core.kernel.infrastructure.repository.Journal
-import us.myong.openhealth.domain.port.AggregateTransaction
+import org.springframework.beans.factory.ObjectProvider
+import us.myong.openhealth.infrastructure.JdbcModule
 import us.myong.openhealth.emr.infrastructure.EventStore
 import us.myong.openhealth.emr.v1.*
 import us.myong.openhealth.infrastructure.JdbcStorage
@@ -17,8 +18,8 @@ import us.myong.openhealth.infrastructure.JdbcStorage
 @Configuration
 class Transactions {
     @Bean
-    fun aggregateTransaction(source: DataSource, manager: PlatformTransactionManager): AggregateTransaction =
-        JdbcStorage(source, emptyList(), manager)
+    fun aggregateTransaction(source: DataSource, manager: PlatformTransactionManager, modules: ObjectProvider<JdbcModule>) =
+        JdbcStorage(source, modules.orderedStream().toList(), manager)
 }
 
 @Repository
