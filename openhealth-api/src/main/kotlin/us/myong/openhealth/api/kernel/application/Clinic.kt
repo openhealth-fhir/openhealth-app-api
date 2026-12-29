@@ -1,6 +1,10 @@
 package us.myong.openhealth.api.kernel.application
 
 import io.grpc.Status
+import us.myong.openhealth.api.personal.application.PersonalOperations
+import us.myong.openhealth.api.care.application.CareOperations
+import us.myong.openhealth.api.imaging.application.ImagingOperations
+import us.myong.openhealth.api.records.application.RecordsOperations
 import java.time.LocalDate
 import java.time.ZoneId
 import org.springframework.beans.factory.annotation.Value
@@ -8,15 +12,6 @@ import us.myong.openhealth.core.kernel.domain.ClinicalIdentity
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import us.myong.openhealth.api.body.application.command.BodyCommand
-import us.myong.openhealth.api.body.application.query.BodyQuery
-import us.myong.openhealth.api.followup.application.command.FollowUpCommand
-import us.myong.openhealth.api.followup.application.query.FollowUpQuery
-import us.myong.openhealth.api.imaging.application.command.ImagingCommand
-import us.myong.openhealth.api.imaging.application.query.ImagingQuery
-import us.myong.openhealth.api.personal.application.command.PersonalCommand
-import us.myong.openhealth.api.personal.application.query.PersonalQuery
-import us.myong.openhealth.api.reception.application.query.ReceptionQuery
 import us.myong.openhealth.clinic.v1.*
 import us.myong.openhealth.core.kernel.infrastructure.repository.*
 import us.myong.openhealth.domain.port.AggregateTransaction
@@ -35,26 +30,26 @@ class Clinic(private val journal: Journal, private val transaction: AggregateTra
         val query = when (key) {
             "BodyCompositionService/List",
             "BodyCompositionService/ListRevisions" ->
-                read { BodyQuery(journal, user).call(method, bytes) }
+                read { RecordsOperations.bodyQuery(journal, user, method, bytes) }
             "ImagingService/ListStudies",
             "ImagingService/OpenStudy",
             "ImagingService/ReadFramePreview" ->
-                read { ImagingQuery(journal, user).call(method, bytes) }
+                read { ImagingOperations.imagingQuery(journal, user, method, bytes) }
             "ImagingReportService/ListWorklist",
             "ImagingReportService/ReadHistory",
             "ImagingReportService/ReadAttachment" ->
-                read { ImagingQuery(journal, user).call(method, bytes) }
+                read { ImagingOperations.imagingQuery(journal, user, method, bytes) }
             "ReceptionService/ListQueue" ->
-                read { ReceptionQuery(journal, user).call(method, bytes) }
+                read { CareOperations.receptionQuery(journal, user, method, bytes) }
             "FollowUpService/ReadScreeningResult",
             "FollowUpService/ListAssignedFollowUps",
             "FollowUpService/ListFollowUps" ->
-                read { FollowUpQuery(journal, user, today).call(method, bytes) }
+                read { CareOperations.followUpQuery(journal, user, method, bytes, today) }
             "PatientRecordsService/ReadMyRecords",
             "PatientRecordsService/ListMyAppointments",
             "PatientRecordsService/ListMyMessages",
             "PatientRecordsService/ListMyReleases" ->
-                read { PersonalQuery(journal, user).call(method, bytes) }
+                read { PersonalOperations.personalQuery(journal, user, method, bytes) }
             else -> null
         }
         if (query != null) return query
@@ -64,9 +59,9 @@ class Clinic(private val journal: Journal, private val transaction: AggregateTra
                 "BodyCompositionService/RecordOrMatch",
                 "BodyCompositionService/Correct",
                 "BodyCompositionService/Void" ->
-                    BodyCommand(journal, user).call(method, bytes)
+                    RecordsOperations.bodyCommand(journal, user, method, bytes)
                 "ImagingService/SaveAnnotationRevision" ->
-                    ImagingCommand(journal, user).call(method, bytes)
+                    ImagingOperations.imagingCommand(journal, user, method, bytes)
                 "ImagingReportService/SaveDraft",
                 "ImagingReportService/PublishPreliminary",
                 "ImagingReportService/Issue",
@@ -74,12 +69,12 @@ class Clinic(private val journal: Journal, private val transaction: AggregateTra
                 "ImagingReportService/AppendAddendum",
                 "ImagingReportService/Acknowledge",
                 "ImagingReportService/RecordNotification" ->
-                    ImagingCommand(journal, user).call(method, bytes)
+                    ImagingOperations.imagingCommand(journal, user, method, bytes)
                 "FollowUpService/ChangeFollowUp" ->
-                    FollowUpCommand(journal, user).call(method, bytes)
+                    CareOperations.followUpCommand(journal, user, method, bytes)
                 "PatientRecordsService/ChangeMyAppointment",
                 "PatientRecordsService/RequestVisitConfirmation" ->
-                    PersonalCommand(journal, user).call(method, bytes)
+                    PersonalOperations.personalCommand(journal, user, method, bytes)
                 else -> throw Status.UNIMPLEMENTED.asRuntimeException()
             }
         }

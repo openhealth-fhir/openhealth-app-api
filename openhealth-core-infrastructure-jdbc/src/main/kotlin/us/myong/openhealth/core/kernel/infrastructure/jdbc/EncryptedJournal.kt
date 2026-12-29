@@ -34,10 +34,16 @@ class EncryptedJournal(private val store: EventStore) : Journal {
     }
 
     override fun append(stream: String, version: Int, event: Entry) {
+        val context = when (stream.substringBefore(':')) {
+            "annotations", "reports", "studies", "frames" -> "imaging"
+            "appointments", "messages", "release", "slot", "offers", "confirmation" -> "personal"
+            "tasks", "queue", "screenings", "eligible" -> "care"
+            else -> "records"
+        }
         store.append(key(stream), RecordEvent.newBuilder().setVersion(version).setActor(event.actor)
             .setRequestId(event.requestId).setRecordId(event.method).setRecordedAt(event.timestamp)
             .setKind(Kind.CUSTOM).setAction(Action.CREATE)
             .putFields("command", Base64.getEncoder().encodeToString(event.command))
-            .putFields("result", Base64.getEncoder().encodeToString(event.result)).build())
+            .putFields("result", Base64.getEncoder().encodeToString(event.result)).build(), context)
     }
 }

@@ -90,3 +90,35 @@ The MVC adapter validates framing and JWTs. Application handlers coordinate comm
 ClinicalFeeds is an in-process adapter boundary for authorized study metadata, previews, screening results, eligible visits, facility queues, appointments, expiring subject-bound offers, released messages and visibility snapshots. No live source adapters are configured. Personal views require explicit release snapshots. Slots require distinct IDs for new availability. Confirmation requests only record intent. Notifications record prior contact without sending anything. The single clinic time zone defaults to Asia/Seoul via clinic.zone.
 
 Full stream replay includes previous PDF and preview payloads. This implementation targets small local datasets. Validate real provider claims, source synchronization, concurrent load, database permissions and retention before any deployment.
+
+## Bounded contexts and event delivery
+
+The application ships one Boot JAR with four selectable HTTP roles and a worker. Set OPENHEALTH_SERVICE and a distinct SERVER_PORT per process. The default all role preserves existing endpoints. Route by these paths at the gateway.
+
+| Role | Routes |
+| --- | --- |
+| records | BodyCompositionService, legacy EMR JSON and native gRPC, FHIR, custom measurements, read-only analysis |
+| imaging | ImagingService, ImagingReportService, /dicom-web |
+| care | ReceptionService, FollowUpService |
+| personal | PatientRecordsService |
+| worker | No public clinical HTTP routes |
+
+The API compiles common clinic classes in openhealth-api-kernel. Separate records, imaging, care and personal modules compile the existing feature packages exactly once. The native loopback gRPC server runs only for records and all.
+
+### Deployment
+
+1. Keep the unprofiled application for inline local use. For a distributed installation review [clinical-events.sql](openhealth-infrastructure-events/src/main/resources/db/clinical-events.sql) and [saga-participant.sql](openhealth-infrastructure-events/src/main/resources/db/saga-participant.sql). The server never installs tables, queues or topics. Deploy all writers with the outbox enabled before starting backfill.
+2. Provision Kafka topic openhealth.clinical.v1 with a stable partition count. Use a replicated broker configuration, topic ACLs and the Spring Kafka TLS and authentication settings. Set SPRING_KAFKA_BOOTSTRAP_SERVERS. Create [pgmq](https://pgmq.github.io/pgmq/latest/api/sql/functions/) queue clinical_events in the same PostgreSQL database. For Saga also provision queues saga_records, saga_imaging, saga_care, saga_personal and saga_replies and the topics listed by openhealth-app-saga-api.
+3. Run each HTTP role with SPRING_PROFILES_ACTIVE=msa and a distinct OPENHEALTH_SAGA_INSTANCE_ID. This enables clinical outbox writes and Saga participation. For clinical events alone set openhealth.events.enabled=true and leave Saga disabled. The standard Spring Kafka producer transaction prefix on the Saga coordinator must also be unique when configured.
+4. Run a separate process with SPRING_PROFILES_ACTIVE=worker and OPENHEALTH_MONGO_URI. This enables Kafka dispatch, local pgmq fallback and MongoDB projection. Set openhealth.events.pgmq=false where pgmq is unavailable. Configure openhealth.events.topic, openhealth.events.group, openhealth.events.concurrency and openhealth.events.queue consistently. Scale worker replicas to process independent stream heads concurrently. Set openhealth.mongo.enabled=true on read-serving replicas using the same MongoDB database. Set openhealth.mongo.backfill=true on a single worker for an explicit replay of older history and turn it off after completion.
+5. Use a private MongoDB database (openhealth by default), TLS, authenticated connections and a compound index on clinical_events(stream, revision, part). Keep access to the original encryption key and any external blobs. Without the latest complete contiguous history, or on a MongoDB outage, queries use PostgreSQL. Command transactions always read from PostgreSQL.
+
+Every EMR event append, including FHIR and measurement changes, stores an opaque StreamCommitted envelope in the same transaction. The first event ULID is the partition key. The notice contains the event ID, context, revision and timestamp. The worker validates it against the outbox and reads the encrypted payload locally. MongoDB holds ordered encrypted chunks and supports idempotent replay. This is a read replica for stream projections. The clinical worker requires access to the source database, and an independent subscriber can consume the notification without database credentials.
+
+Delivery is at least once. Only acknowledged Kafka messages advance the stream head. On broker failure the same transaction stages a pgmq copy. Later revisions can also reach the local projection through pgmq. The outbox keeps retrying Kafka for other service groups. An inbox key suppresses duplicate delivery within a subscriber group. Retain outbox metadata through the replay window. Inspect undelivered rows, attempts, active queues and consumer lag. No automatic deletion of history is configured.
+
+The optional Saga participant reserves explicit opaque resource keys under a local uniqueness constraint. Compute and compensate actual application changes through dedicated business handlers before exposing other workflow types. The shared pgmq fallback for Saga requires the coordinator and participant tables to be accessible through the same PostgreSQL database. See the sibling Saga README for authentication and deployment.
+
+### Integration tests
+
+For the pgmq tests set PGMQ_TEST_SQL to the unmodified [v1.5.1 SQL distribution](https://github.com/pgmq/pgmq/blob/v1.5.1/pgmq-extension/sql/pgmq.sql). Tests verify its digest and execute it only on disposable PostgreSQL. Run `OPENHEALTH_SWIFT_PROBES=1 ./gradlew check bootJar` and repeat `./gradlew check bootJar` in the Saga checkout. Integration tests use a local Kafka KRaft broker, disposable PostgreSQL and an in-memory MongoDB wire server. No production credentials are required.

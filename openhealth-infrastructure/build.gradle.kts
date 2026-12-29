@@ -14,5 +14,5 @@ dependencies {
 
 kotlin.sourceSets.main {
     kotlin.srcDir("../../openhealth/openhealth-app-emr/src/main/kotlin")
-    kotlin.include("us/myong/openhealth/infrastructure/**", "us/myong/openhealth/emr/infrastructure/EventPayload.kt")
+    kotlin.include("us/myong/openhealth/infrastructure/**", "us/myong/openhealth/emr/infrastructure/EventPayload.kt", "us/myong/openhealth/emr/infrastructure/EventSink.kt")
 }
