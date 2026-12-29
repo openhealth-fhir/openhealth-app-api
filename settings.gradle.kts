@@ -11,5 +11,5 @@ includeBuild("../openhealth-infrastructure-ai") {
     name = "shared-analysis"
 }
 include("openhealth-api-ai", "openhealth-adapter-ai", "openhealth-infrastructure-cache")
-include("openhealth-infrastructure-events", "openhealth-infrastructure-kafka", "openhealth-infrastructure-pgmq", "openhealth-infrastructure-mongodb")
+include("openhealth-infrastructure-events", "openhealth-infrastructure-kafka", "openhealth-infrastructure-pgmq", "openhealth-infrastructure-redis", "openhealth-infrastructure-mongodb")
 include("openhealth-api-kernel", "openhealth-api-records", "openhealth-api-imaging", "openhealth-api-care", "openhealth-api-personal")

@@ -115,10 +115,24 @@ The API compiles common clinic classes in openhealth-api-kernel. Separate record
 
 Every EMR event append, including FHIR and measurement changes, stores an opaque StreamCommitted envelope in the same transaction. The first event ULID is the partition key. The notice contains the event ID, context, revision and timestamp. The worker validates it against the outbox and reads the encrypted payload locally. MongoDB holds ordered encrypted chunks and supports idempotent replay. This is a read replica for stream projections. The clinical worker requires access to the source database, and an independent subscriber can consume the notification without database credentials.
 
-Delivery is at least once. Only acknowledged Kafka messages advance the stream head. On broker failure the same transaction stages a pgmq copy. Later revisions can also reach the local projection through pgmq. The outbox keeps retrying Kafka for other service groups. An inbox key suppresses duplicate delivery within a subscriber group. Retain outbox metadata through the replay window. Inspect undelivered rows, attempts, active queues and consumer lag. No automatic deletion of history is configured.
+Delivery is at least once. Only acknowledged Kafka messages advance the stream head. On broker failure the retry update and optional pgmq enqueue share a short database transaction. Later revisions can also reach the local projection through the fallback. The outbox keeps retrying Kafka for other service groups. An inbox key suppresses duplicate delivery within a subscriber group. Retain outbox metadata through the replay window. Inspect undelivered rows, attempts, active queues and consumer lag. No automatic deletion of history is configured.
 
 The optional Saga participant reserves explicit opaque resource keys under a local uniqueness constraint. Compute and compensate actual application changes through dedicated business handlers before exposing other workflow types. The shared pgmq fallback for Saga requires the coordinator and participant tables to be accessible through the same PostgreSQL database. See the sibling Saga README for authentication and deployment.
 
 ### Integration tests
 
 For the pgmq tests set PGMQ_TEST_SQL to the unmodified [v1.5.1 SQL distribution](https://github.com/pgmq/pgmq/blob/v1.5.1/pgmq-extension/sql/pgmq.sql). Tests verify its digest and execute it only on disposable PostgreSQL. Run `OPENHEALTH_SWIFT_PROBES=1 ./gradlew check bootJar` and repeat `./gradlew check bootJar` in the Saga checkout. Integration tests use a local Kafka KRaft broker, disposable PostgreSQL and an in-memory MongoDB wire server. No production credentials are required.
+
+## Redis Streams failover
+
+Kafka remains primary. Opt in on the projection worker with `openhealth.events.redis=true` and on both the coordinator and participating services with `openhealth.saga.redis=true`. Supply `openhealth.streams.url` from a secret and use the same deployment-specific `openhealth.streams.prefix` everywhere. The default prefix is `openhealth`. The cache connection is independent. Use a dedicated Redis 7+ instance with durable storage, no eviction and restricted access. Use TLS outside local tests.
+
+When both alternatives are enabled, failed Kafka sends go to Redis Streams first. A Redis write error falls through to pgmq. Disable `openhealth.events.pgmq` and `openhealth.saga.pgmq` where those queues are unavailable. Drain pending items before switching off any consumer. Successful Redis writes are not mirrored to pgmq. An unavailable consumer can leave work pending until recovery. Kafka retries continue for clinical events.
+
+Each deployment owns streams ending in `clinical:<subscriber>`, `saga:<participant>` and `saga:replies`. One group per key consumes Base64 Protobuf field `proto`. Never attach a second group to a key. After successful handling the consumer atomically acknowledges and deletes the entry. Pending entries idle for 60 seconds can be reclaimed. Monitor pending age and length, repeated handler failures, outbox attempts and Redis memory. Failed items remain pending for investigation. Keep streams available until the backlog is empty.
+
+### Failure review
+
+The relay previously waited for Kafka while holding SQL row locks and could schedule a retry in the past. It now claims a head for 30 seconds, releases the transaction before Kafka I/O and checks the attempt number when recording the outcome. Retry delays start after failure. Due heads take priority over staging later revisions. Multiple attempts can still publish the same event. Redis and SQL have independent commit points and inbox deduplication remains mandatory.
+
+Set `REDIS_TEST_SERVER` to the absolute path of a local redis-server executable to run disposable loopback tests. The suite checks abandoned entries, stale claims, SQL rollback, fallback and duplicate Kafka replay. No existing Redis database is used.

@@ -15,7 +15,7 @@ import us.myong.openhealth.infrastructure.events.ClinicalInbox
 class KafkaTransport(@org.springframework.beans.factory.annotation.Qualifier("clinicalTemplate") private val producer: KafkaTemplate<String, ByteArray>, private val inbox: ClinicalInbox,
                      @Value("\${openhealth.events.topic:openhealth.clinical.v1}") private val topic: String) : ChangePublisher {
     override fun publish(change: StreamCommitted) {
-        producer.send(topic, change.streamKey, change.toByteArray()).get(12, TimeUnit.SECONDS)
+        producer.send(topic, change.streamKey, change.toByteArray()).get(14, TimeUnit.SECONDS)
     }
 
     @KafkaListener(topics = ["\${openhealth.events.topic:openhealth.clinical.v1}"],

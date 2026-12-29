@@ -13,6 +13,7 @@ dependencies {
 
     implementation(project(":openhealth-infrastructure-events"))
     implementation(project(":openhealth-infrastructure-kafka"))
+    implementation(project(":openhealth-infrastructure-redis"))
     implementation(project(":openhealth-infrastructure-pgmq"))
     implementation(project(":openhealth-infrastructure-mongodb"))
 

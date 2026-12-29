@@ -9,7 +9,7 @@ import org.springframework.boot.runApplication
     "us.myong.openhealth.infrastructure.security", "us.myong.openhealth.infrastructure.storage",
     "us.myong.openhealth.infrastructure.jpa", "us.myong.openhealth.infrastructure.cache",
     "us.myong.openhealth.infrastructure.ai", "us.myong.openhealth.infrastructure.events",
-    "us.myong.openhealth.infrastructure.kafka", "us.myong.openhealth.infrastructure.pgmq",
+    "us.myong.openhealth.infrastructure.kafka", "us.myong.openhealth.infrastructure.pgmq", "us.myong.openhealth.infrastructure.redis",
     "us.myong.openhealth.infrastructure.mongodb"])
 class OpenHealthApplication
 
