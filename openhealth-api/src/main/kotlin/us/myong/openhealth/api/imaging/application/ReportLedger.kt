@@ -7,8 +7,6 @@ import us.myong.openhealth.clinic.v1.*
 import us.myong.openhealth.clinic.v1.Report.Status.*
 import us.myong.openhealth.core.kernel.domain.*
 
-@JvmInline value class ReportId(val value: String = UlidCreator.getUlid().toString())
-
 class ReportLedger(private val old: Report?) {
     fun decide(method: String, c: ReportChange, actor: String, now: String): Report {
         version(old?.version ?: 0, c.revision.expectedVersion)
@@ -51,7 +49,7 @@ class ReportLedger(private val old: Report?) {
                 val n = c.notification
                 version(r.contentVersion, n.contentVersion)
                 require(n.recipient.isNotBlank() && n.channel.isNotBlank() && n.requestId == c.revision.requestId)
-                OffsetDateTime.parse(n.sentAt)
+                require(!OffsetDateTime.parse(n.sentAt).isAfter(OffsetDateTime.parse(now)))
                 return r.addNotifications(n).build()
             }
             else -> error("Unsupported transition")

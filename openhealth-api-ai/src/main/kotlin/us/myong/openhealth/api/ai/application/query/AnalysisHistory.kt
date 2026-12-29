@@ -9,11 +9,6 @@ import us.myong.openhealth.domain.port.AIJobHistory
 import us.myong.openhealth.domain.port.AIReportRepository
 import us.myong.openhealth.domain.port.PageRequest
 
-class HistoryDenied : RuntimeException()
-
-data class HistoryItem(val id: String, val version: Long, val status: String)
-data class HistoryPage(val page: Int, val total: Long, val items: List<HistoryItem>)
-
 @Service
 @Transactional(readOnly = true)
 @ConditionalOnProperty(name = ["openhealth.analysis.history-enabled"], havingValue = "true")

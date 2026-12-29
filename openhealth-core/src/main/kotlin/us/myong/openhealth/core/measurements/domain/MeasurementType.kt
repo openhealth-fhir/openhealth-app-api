@@ -5,8 +5,6 @@ import java.math.RoundingMode
 import java.time.Instant
 import java.util.UUID
 
-@JvmInline value class MeasurementTypeId(val value: UUID)
-
 data class MeasurementType(val id: MeasurementTypeId, val name: String, val unit: String, val created: Instant) {
     init {
         require(name.isNotBlank() && name.length <= 100 && unit.isNotBlank() && unit.length <= 30) { "name and unit required" }
@@ -21,6 +19,3 @@ data class MeasurementType(val id: MeasurementTypeId, val name: String, val unit
         return Measurement(UUID.randomUUID(), id, rounded, at, now)
     }
 }
-
-data class Measurement(val id: UUID, val type: MeasurementTypeId, val value: BigDecimal,
-                       val measured: Instant, val created: Instant)

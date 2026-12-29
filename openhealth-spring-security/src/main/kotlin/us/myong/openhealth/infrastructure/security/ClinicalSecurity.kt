@@ -10,17 +10,6 @@ import org.springframework.security.config.http.SessionCreationPolicy
 const val CLINIC_PATH = "/api/emr/v1/openhealth.clinic.v1.{service}/{method}"
 
 @Configuration
-class ClinicSecurity {
-    @Bean
-    @Order(1)
-    fun clinicFilterChain(http: HttpSecurity) = http.securityMatcher(CLINIC_PATH)
-        .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
-        .csrf { it.ignoringRequestMatchers(CLINIC_PATH) }
-        .authorizeHttpRequests { it.requestMatchers(HttpMethod.POST, CLINIC_PATH).authenticated().anyRequest().denyAll() }
-        .oauth2ResourceServer { it.jwt {} }.build()
-}
-
-@Configuration
 class ClinicalSecurity {
     // Leave multipart/related untouched for streaming STOW requests.
     @Bean

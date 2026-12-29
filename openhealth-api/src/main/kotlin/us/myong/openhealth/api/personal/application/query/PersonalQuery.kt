@@ -5,7 +5,6 @@ import java.time.Instant
 import us.myong.openhealth.api.kernel.application.*
 import us.myong.openhealth.api.personal.application.PersonalProjection
 import us.myong.openhealth.clinic.v1.*
-import us.myong.openhealth.clinic.v1.MyBookingOffer.Action.*
 import us.myong.openhealth.core.kernel.infrastructure.repository.*
 
 internal class PersonalQuery(journal: Journal, user: Caller) : PersonalProjection(journal, user) {
@@ -14,10 +13,14 @@ internal class PersonalQuery(journal: Journal, user: Caller) : PersonalProjectio
         fun <T: Message> page(rows: List<T>) = user.page(q.page, MyRecordsQuery.getDefaultInstance(), rows, "$method:$id")
         val result: Message = when (method) {
             "ListMyAppointments" -> {
-                val (rows, info) = page(appointments.values.sortedByDescending { Instant.parse(it.startsAt) })
-                MyAppointments.newBuilder().setPatientId(id).setPage(info).addAllAppointments(rows)
-                    .addAllOffers(offers().filter { o -> o.action == BOOK || rows.any { it.appointmentId == o.appointmentId } }
-                        .take(20)).build()
+                val limit = q.page.limit.takeUnless { it == 0 } ?: 100
+                val ordered = appointments.values.sortedByDescending { Instant.parse(it.startsAt) }
+                val pages = appointmentPages(ordered, offers(), limit)
+                val (current, info) = user.page(
+                    q.page.toBuilder().setLimit(1).build(), MyRecordsQuery.getDefaultInstance(),
+                    pages, "$method:$id:$limit",
+                )
+                current.single().toBuilder().setPatientId(id).setPage(info).build()
             }
             "ListMyMessages" -> {
                 val messages = journal.load("messages:$id").lastOrNull()?.let { MyMessages.parseFrom(it.result) }

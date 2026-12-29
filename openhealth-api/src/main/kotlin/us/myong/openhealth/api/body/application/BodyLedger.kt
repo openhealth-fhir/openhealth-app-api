@@ -1,14 +1,11 @@
 package us.myong.openhealth.api.body.application
 
-import com.github.f4b6a3.ulid.UlidCreator
 import io.grpc.Status
 import us.myong.openhealth.core.body.domain.*
 import java.time.OffsetDateTime
 import us.myong.openhealth.clinic.v1.*
 import us.myong.openhealth.core.kernel.domain.*
 import us.myong.openhealth.domain.model.*
-
-@JvmInline value class PanelId(val value: String = UlidCreator.getUlid().toString())
 
 class BodyLedger(history: List<BodyPanel>) {
     val revisions = history.groupBy { it.panelId }
